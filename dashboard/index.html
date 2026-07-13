@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HR Employee Attrition Analysis Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6fa;
+    --card-bg: #ffffff;
+    --text: #2d3436;
+    --muted: #636e72;
+    --accent: #0984e3;
+    --danger: #d63031;
+    --warn: #e17055;
+    --ok: #00b894;
+    --border: #dfe6e9;
+    --shadow: 0 2px 8px rgba(0,0,0,.06);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; background:var(--bg); color:var(--text); line-height:1.6; }
+  .header { background:linear-gradient(135deg, #2d3436 0%, #636e72 100%); color:#fff; padding:2rem; text-align:center; }
+  .header h1 { font-size:1.8rem; font-weight:700; margin-bottom:.3rem; }
+  .header .sub { color:#b2bec3; font-size:.9rem; }
+  .container { max-width:1200px; margin:0 auto; padding:1.5rem; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:1rem; margin-bottom:1.5rem; }
+  .kpi-card { background:var(--card-bg); border-radius:10px; padding:1.3rem; box-shadow:var(--shadow); text-align:center; }
+  .kpi-card .label { color:var(--muted); font-size:.78rem; text-transform:uppercase; letter-spacing:.5px; }
+  .kpi-card .value { font-size:2rem; font-weight:700; margin:.3rem 0; }
+  .kpi-card .sub { font-size:.8rem; color:var(--muted); }
+  .danger { color:var(--danger); }
+  .warn { color:var(--warn); }
+  .ok { color:var(--ok); }
+  .section { background:var(--card-bg); border-radius:10px; padding:1.5rem; margin-bottom:1.5rem; box-shadow:var(--shadow); }
+  .section h2 { font-size:1.15rem; margin-bottom:1rem; color:var(--text); border-bottom:2px solid var(--accent); padding-bottom:.4rem; display:inline-block; }
+  .chart-wrap { position:relative; width:100%; }
+  .chart-wrap canvas { width:100% !important; }
+  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; }
+  .grid-3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:1.5rem; }
+  table { width:100%; border-collapse:collapse; font-size:.85rem; }
+  th { text-align:left; padding:.55rem .6rem; background:#f1f2f6; font-weight:600; color:var(--muted); font-size:.75rem; text-transform:uppercase; }
+  td { padding:.55rem .6rem; border-bottom:1px solid var(--border); }
+  tr:hover td { background:#f8f9fa; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:4px; font-size:.72rem; font-weight:600; }
+  .badge-h { background:#ffeaa7; color:#d63031; }
+  .badge-m { background:#ffeaa7; color:#e17055; }
+  .badge-l { background:#dfe6e9; color:#636e72; }
+  .findings { list-style:none; }
+  .findings li { padding:.45rem 0; border-bottom:1px solid var(--border); font-size:.9rem; }
+  .findings li:before { content:'- '; color:var(--accent); font-weight:bold; }
+  .tag { display:inline-block; background:var(--accent); color:#fff; padding:3px 10px; border-radius:12px; font-size:.73rem; margin:2px; }
+  .footer { text-align:center; padding:1.5rem; color:var(--muted); font-size:.8rem; }
+  @media (max-width:768px) { .grid-2, .grid-3 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Employee Attrition Analysis Dashboard</h1>
+  <div class="sub">IBM HR Analytics Dataset — 1,470 employees, 35 features</div>
+</div>
+
+<div class="container">
+  <!-- KPI Row -->
+  <div class="kpis" id="kpi-row"></div>
+
+  <!-- Top 3 charts -->
+  <div class="grid-2">
+    <div class="section">
+      <h2>Attrition By Department</h2>
+      <div class="chart-wrap"><canvas id="chartDept"></canvas></div>
+    </div>
+    <div class="section">
+      <h2>Attrition By Job Role</h2>
+      <div class="chart-wrap"><canvas id="chartRole"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Income + Tenure -->
+  <div class="grid-2">
+    <div class="section">
+      <h2>Monthly Income vs Attrition</h2>
+      <div class="chart-wrap"><canvas id="chartIncome"></canvas></div>
+    </div>
+    <div class="section">
+      <h2>Tenure vs Attrition</h2>
+      <div class="chart-wrap"><canvas id="chartTenure"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Overtime × Department + Satisfaction -->
+  <div class="grid-2">
+    <div class="section">
+      <h2>Overtime × Department (Attrition Rate)</h2>
+      <div class="chart-wrap"><canvas id="chartOTDept"></canvas></div>
+    </div>
+    <div class="section">
+      <h2>Satisfaction Factors</h2>
+      <div class="chart-wrap"><canvas id="chartSat"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Risk Profiles -->
+  <div class="section">
+    <h2>High-Risk Employee Profiles</h2>
+    <div class="chart-wrap" style="max-height:300px"><canvas id="chartRisk"></canvas></div>
+    <table style="margin-top:1rem" id="riskTable"></table>
+  </div>
+
+  <!-- Key Findings -->
+  <div class="section">
+    <h2>Key Findings</h2>
+    <ul class="findings" id="findingsList"></ul>
+  </div>
+
+  <!-- Skills Tags -->
+  <div class="section" style="text-align:center">
+    <h2>Skills & Tools Used</h2>
+    <p style="margin:1rem 0">
+      <span class="tag">Python</span>
+      <span class="tag">pandas</span>
+      <span class="tag">Data Analysis</span>
+      <span class="tag">Chart.js</span>
+      <span class="tag">HTML/CSS</span>
+      <span class="tag">Statistical Analysis</span>
+      <span class="tag">Data Visualization</span>
+      <span class="tag">HR Analytics</span>
+    </p>
+  </div>
+</div>
+
+<div class="footer">
+  <p>Li Nan — HR Data Analysis Project — 2026.07</p>
+  <p>Data: IBM HR Analytics Employee Attrition & Performance (public dataset)</p>
+</div>
+
+<script>
+// ── Load data ──
+fetch('attrition_data.json')
+  .then(r => r.json())
+  .then(data => {
+    renderKPI(data.overview);
+    renderDeptChart(data.categorical);
+    renderRoleChart(data.categorical);
+    renderIncomeChart(data.income);
+    renderTenureChart(data.tenure);
+    renderOTDeptChart(data.overtime_dept);
+    renderSatChart(data.satisfaction);
+    renderRisk(data.risk_profiles);
+    renderFindings(data.findings);
+  })
+  .catch(e => {
+    document.body.innerHTML = '<p style="text-align:center;margin-top:4rem;color:red;">'
+      + 'Failed to load attrition_data.json. Run analysis.py first.<br>'
+      + 'Error: ' + e.message + '</p>';
+  });
+
+const COLORS = ['#0984e3','#00b894','#e17055','#6c5ce7','#fdcb6e','#d63031','#00cec9','#636e72','#a29bfe','#fab1a0','#81ecec','#dfe6e9'];
+
+// ── KPI Row ──
+function renderKPI(o) {
+  const rate = o.attrition_rate;
+  const cls = rate > 20 ? 'danger' : rate > 12 ? 'warn' : 'ok';
+  document.getElementById('kpi-row').innerHTML = `
+    <div class="kpi-card">
+      <div class="label">Total Employees</div>
+      <div class="value">${o.total.toLocaleString()}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Attrition Rate</div>
+      <div class="value ${cls}">${rate}%</div>
+      <div class="sub">${o.attrited} / ${o.total}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Retained</div>
+      <div class="value ok">${o.retained.toLocaleString()}</div>
+      <div class="sub">${(100 - rate).toFixed(1)}% retention</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Data Features</div>
+      <div class="value">35</div>
+      <div class="sub">demographics, salary, satisfaction, performance</div>
+    </div>`;
+}
+
+// ── Bar Chart helper ──
+function barChart(id, labels, datasets, horizontal = false) {
+  const ctx = document.getElementById(id).getContext('2d');
+  new Chart(ctx, {
+    type: horizontal ? 'bar' : 'bar',
+    data: { labels, datasets },
+    options: {
+      indexAxis: horizontal ? 'y' : 'x',
+      responsive: true,
+      plugins: { legend: { position: 'top' } },
+      scales: {
+        x: { title: { display: true, text: horizontal ? 'Attrition Rate (%)' : '' } },
+        y: { title: { display: !horizontal, text: horizontal ? '' : 'Attrition Rate (%)' } }
+      }
+    }
+  });
+}
+
+// ── Department Chart ──
+function renderDeptChart(cats) {
+  const depts = [...new Set(cats.filter(c => c.dimension === 'Department').map(c => c.category))];
+  const rates = depts.map(d => cats.find(c => c.dimension === 'Department' && c.category === d).attrition_rate);
+  barChart('chartDept', depts, [{ label: 'Attrition Rate (%)', backgroundColor:COLORS.slice(0,depts.length), data:rates }]);
+}
+
+// ── Job Role Chart ──
+function renderRoleChart(cats) {
+  const roles = cats.filter(c => c.dimension === 'JobRole').sort((a,b) => b.attrition_rate - a.attrition_rate);
+  barChart('chartRole',
+    roles.map(r => r.category),
+    [{ label: 'Attrition Rate (%)', backgroundColor: r => r.raw > 20 ? '#d63031' : r.raw > 12 ? '#e17055' : '#00b894', data: roles.map(r => r.attrition_rate) }],
+    true
+  );
+}
+
+// ── Income Chart ──
+function renderIncomeChart(inc) {
+  barChart('chartIncome',
+    inc.map(i => i.bracket),
+    [{ label: 'Attrition Rate (%)', backgroundColor:COLORS.slice(0,inc.length), data:inc.map(i => i.attrition_rate) }]
+  );
+}
+
+// ── Tenure Chart ──
+function renderTenureChart(ten) {
+  barChart('chartTenure',
+    ten.map(t => t.bracket),
+    [{ label: 'Attrition Rate (%)', backgroundColor:['#d63031','#e17055','#fdcb6e','#00b894'], data:ten.map(t => t.attrition_rate) }]
+  );
+}
+
+// ── Overtime × Department ──
+function renderOTDeptChart(otd) {
+  const depts = [...new Set(otd.map(d => d.department))];
+  const otYes = depts.map(d => otd.find(o => o.department === d && o.overtime === 'Yes')?.attrition_rate || 0);
+  const otNo = depts.map(d => otd.find(o => o.department === d && o.overtime === 'No')?.attrition_rate || 0);
+  const ctx = document.getElementById('chartOTDept').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: depts,
+      datasets: [
+        { label: 'Overtime', backgroundColor:'#d63031', data:otYes },
+        { label: 'No Overtime', backgroundColor:'#b2bec3', data:otNo },
+      ]
+    },
+    options: {
+      responsive:true,
+      plugins:{ legend:{ position:'top' } },
+      scales: { y: { title:{ display:true, text:'Attrition Rate (%)' } } }
+    }
+  });
+}
+
+// ── Satisfaction Factors ──
+function renderSatChart(sat) {
+  const dims = [...new Set(sat.map(s => s.dimension))];
+  const dimLabels = { JobSatisfaction:'Job Sat.', EnvironmentSatisfaction:'Environment', WorkLifeBalance:'Work-Life Bal.', RelationshipSatisfaction:'Relationships' };
+  const levels = [1,2,3,4];
+  const datasets = levels.map((lv, i) => ({
+    label: 'Level ' + lv,
+    backgroundColor: COLORS[i],
+    data: dims.map(d => sat.find(s => s.dimension === d && s.level === lv)?.attrition_rate || 0)
+  }));
+  const ctx = document.getElementById('chartSat').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: { labels: dims.map(d => dimLabels[d] || d), datasets },
+    options: {
+      responsive:true,
+      plugins:{ legend:{ position:'top' } },
+      scales: { y: { title:{ display:true, text:'Attrition Rate (%)' } } }
+    }
+  });
+}
+
+// ── Risk Profiles ──
+function renderRisk(profiles) {
+  const labels = { low_income_ot:'Income<$5K + OT', low_income_ot_low_sat:'+ Low Job Sat.', low_income_ot_low_sat_short_tenure:'+ <3yr Tenure' };
+  const entries = Object.entries(labels).filter(([k]) => profiles[k]);
+  const ctx = document.getElementById('chartRisk').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: entries.map(([,v]) => v),
+      datasets: [
+        { label: 'Attrition Rate (%)', backgroundColor:['#fdcb6e','#e17055','#d63031'], data:entries.map(([k]) => profiles[k].attrition_rate) }
+      ]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive:true,
+      plugins:{ legend:{ display:false } },
+      scales: { x: { max:100, title:{ display:true, text:'Attrition Rate (%)' } } }
+    }
+  });
+  // Table
+  document.getElementById('riskTable').innerHTML = `
+    <thead><tr><th>Profile</th><th>Total</th><th>Attrited</th><th>Rate</th></tr></thead>
+    <tbody>${entries.map(([k,label]) => {
+      const p = profiles[k];
+      const cls = p.attrition_rate > 40 ? 'badge badge-h' : p.attrition_rate > 25 ? 'badge badge-m' : 'badge badge-l';
+      return `<tr><td>${label}</td><td>${p.total}</td><td>${p.attrited}</td><td><span class="${cls}">${p.attrition_rate}%</span></td></tr>`;
+    }).join('')}</tbody>`;
+}
+
+// ── Findings ──
+function renderFindings(f) {
+  document.getElementById('findingsList').innerHTML = f.map(x => `<li>${x}</li>`).join('');
+}
+</script>
+</body>
+</html>

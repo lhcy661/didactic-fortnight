@@ -1,0 +1,19 @@
+# Data files
+data/*.csv
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Generated output
+dashboard/attrition_data.json
+HR离职分析结果.xlsx
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
